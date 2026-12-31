@@ -60,9 +60,22 @@ test('account button opens account actions on desktop and mobile and signs out',
     await expect(menu.getByText(user.email,{exact:true})).toBeVisible();
     await expect(page.getByRole('link',{name:'Touchlumo home',exact:true})).toHaveText('Touchlumo.');
     expect(await page.getByRole('link',{name:'Touchlumo home',exact:true}).evaluate(element=>element.scrollWidth<=element.clientWidth)).toBeTruthy();
-    await menu.getByLabel('Appearance',{exact:true}).selectOption('dark');
-    await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-    await page.screenshot({path:'.data/touchlumo-dark-account-desktop.png',fullPage:true});
+    await menu.getByRole('button',{name:'Appearance',exact:true}).click();
+    const appearance=page.getByRole('dialog',{name:'Appearance',exact:true});
+    await expect(appearance.getByRole('radio')).toHaveCount(4);
+    await appearance.getByRole('radio',{name:'Charcoal',exact:false}).check();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','charcoal');
+    await appearance.getByRole('radio',{name:'Light',exact:false}).check();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+    await page.emulateMedia({colorScheme:'dark'});
+    await appearance.getByRole('radio',{name:'Use device setting',exact:false}).check();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','navy');
+    await page.emulateMedia({colorScheme:'light'});
+    await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+    await appearance.getByRole('radio',{name:'Ablest navy',exact:false}).check();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','navy');
+    await expect(appearance.getByRole('status')).toHaveText('Appearance saved in this browser.');
+    await page.screenshot({path:'.data/touchlumo-appearance-desktop.png',fullPage:true});
     await page.keyboard.press('Escape');
     await expect(menu).not.toBeVisible();
     await expect(trigger).toBeFocused();
@@ -79,16 +92,21 @@ test('account button opens account actions on desktop and mobile and signs out',
     expect(session.user.id).toBe(user.id);
     await trigger.click();
     await menu.getByRole('button',{name:'New workspace',exact:true}).click();
-    await expect(page.getByRole('dialog',{name:'',exact:true})).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Create a business workspace',exact:true})).toBeVisible();
     await page.getByRole('button',{name:'Close dialog',exact:true}).click();
     await page.setViewportSize({width:390,height:844});
     await trigger.click();
     await expect(menu).toBeVisible();
-    await expect(menu.getByLabel('Appearance',{exact:true})).toHaveValue('dark');
-    await page.screenshot({path:'.data/touchlumo-dark-account-mobile.png',fullPage:true});
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
     const bounds=await menu.boundingBox();
     expect(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390).toBeTruthy();
+    await menu.getByRole('button',{name:'Appearance',exact:true}).click();
+    await expect(appearance.getByRole('radio',{name:'Ablest navy',exact:false})).toBeChecked();
+    await page.screenshot({path:'.data/touchlumo-appearance-mobile.png',fullPage:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+    const appearanceBounds=await appearance.boundingBox();
+    expect(appearanceBounds&&appearanceBounds.x>=0&&appearanceBounds.x+appearanceBounds.width<=390).toBeTruthy();
+    await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+    await trigger.click();
     await page.getByText('Private workspace',{exact:true}).click();
     await expect(menu).not.toBeVisible();
     await trigger.click();
@@ -96,7 +114,7 @@ test('account button opens account actions on desktop and mobile and signs out',
     await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
-    await expect(page.getByLabel('Appearance',{exact:true})).toHaveValue('dark');
+    await expect(page.getByLabel('Appearance',{exact:true})).toHaveValue('navy');
   }finally{await cleanup(user.id);}
 });
 
@@ -213,7 +231,7 @@ test('Supabase confirmation and recovery links establish a session and update pa
     await page.getByRole('button',{name:'Sign out',exact:true}).first().click();await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
     const recovery=await remote('/auth/v1/admin/generate_link','POST',{type:'recovery',email,redirect_to:'http://127.0.0.1:3100'});
     await page.goto(recovery.action_link||recovery.properties?.action_link);await expect(page.getByRole('heading',{name:'Set a new password'})).toBeVisible({timeout:15000});
-    const updated=randomBytes(24).toString('base64url');await page.getByLabel('New password').fill(updated);await page.getByRole('button',{name:'Update password',exact:true}).click();await expect(page.getByText('Your password has been updated.')).toBeVisible();
+    const updated=randomBytes(24).toString('base64url');await page.getByLabel('New password',{exact:true}).fill(updated);await page.getByRole('button',{name:'Update password',exact:true}).click();await expect(page.getByText('Your password has been updated.')).toBeVisible();
     const session=await remote('/auth/v1/token?grant_type=password','POST',{email,password:updated},pub);expect(session.user.id).toBe(id);
   }finally{if(id)await cleanup(id);}
 });
@@ -435,7 +453,7 @@ test('dedicated customer page manages linked records, bookmarks, and private wor
     await sections.getByRole('button',{name:'Tickets',exact:true}).click();await expect(page.getByText('Customer support',{exact:true})).toBeVisible();await expect(page.getByText('Other customer support',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'New ticket',exact:true}).click();await expect(page.getByLabel('Customer',{exact:true})).toHaveValue('Updated page customer');await page.getByLabel('Title',{exact:true}).fill('Ticket made on customer page');await page.getByRole('button',{name:'Save record',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();await expect(page.getByText('Ticket made on customer page',{exact:true})).toBeVisible();
     await sections.getByRole('button',{name:'Files and documents',exact:true}).click();const files=page.getByRole('region',{name:'Customer attachments'});await files.getByLabel('Customer file',{exact:true}).setInputFiles({name:'customer-profile.txt',mimeType:'text/plain',buffer:Buffer.from('Customer page file')});await files.getByRole('button',{name:'Upload file',exact:true}).click();await expect(files.getByText('File uploaded.',{exact:true})).toBeVisible();await expect(files.getByRole('button',{name:'Download customer-profile.txt',exact:true})).toBeVisible();
     await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'.data/customer-page-mobile-files.png',fullPage:true});
-    await sections.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Your account',exact:true}).click();await page.getByLabel('Appearance',{exact:true}).selectOption('dark');await page.keyboard.press('Escape');await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.screenshot({path:'.data/customer-page-mobile-dark.png',fullPage:true});
+    await sections.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Your account',exact:true}).click();await page.getByRole('region',{name:'Account menu',exact:true}).getByRole('button',{name:'Appearance',exact:true}).click();await page.getByRole('radio',{name:'Charcoal',exact:false}).check();await page.keyboard.press('Escape');await expect(page.locator('html')).toHaveAttribute('data-theme','charcoal');await page.screenshot({path:'.data/customer-page-mobile-dark.png',fullPage:true});
     const finalProfile=await (await request.get(base+'/profile',{headers})).json();expect(finalProfile.counts).toEqual({openTasks:28,deals:13,quotes:52,appointments:2,tickets:2});
     for(const [table,title] of [['tasks','Task made on customer page'],['deals','Deal made on customer page'],['quotes','Quote made on customer page'],['appointments','Meeting made on customer page'],['tickets','Ticket made on customer page']]){const rows=await remote(`/rest/v1/${table}?workspace_id=eq.${workspace}&title=eq.${encodeURIComponent(title)}`);expect(rows).toHaveLength(1);expect(rows[0].contact_id).toBe(contact);}
     await sections.getByRole('button',{name:'Quotes',exact:true}).click();await page.getByRole('article').filter({has:page.getByText('Quote made on customer page',{exact:true})}).getByRole('button',{name:'Edit',exact:true}).click();page.once('dialog',dialog=>dialog.accept());await page.getByRole('dialog').getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();await sections.getByRole('button',{name:'Overview',exact:true}).click();await expect(page.locator('.customer-metric').filter({hasText:'Quotes'}).locator('strong')).toHaveText('51');

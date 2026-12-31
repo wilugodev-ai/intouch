@@ -1,0 +1,28 @@
+.header, .actions, .history > div {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.header h2 {margin:0 0 7px;font-size:19px}
+.header p, .feed p, .history p {margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+.header label, .comments label {display:grid;gap:7px;font-size:12px;font-weight:600;min-width:0}
+.header select {max-width:min(270px,100%);font:inherit}
+.actions {justify-content:flex-start;gap:16px;margin-top:18px}
+.history {padding:16px;margin-top:18px;background:var(--raised);border-radius:12px;font-size:12px}
+.history > div {padding:10px 0;border-bottom:1px solid var(--line)}
+.history button {margin-top:10px}
+.feed {display:grid;grid-template-columns:minmax(180px,2fr) minmax(0,3fr);border:1px solid var(--line);border-radius:12px;margin-top:20px;overflow:hidden;font-size:13px}
+.posts, .comments {min-width:0;max-height:620px;overflow:auto;overflow-wrap:anywhere;padding:18px}
+.posts {background:var(--raised);padding:12px;border-right:1px solid var(--line)}
+.post {text-align:left;display:grid;gap:10px;width:100%;margin-bottom:6px;padding:14px;background:transparent;border:1px solid transparent;border-radius:10px;color:var(--ink);cursor:pointer;font:inherit}
+.post[aria-pressed=true], .post:hover {border-color:var(--accent-border);background:var(--selected)}
+.post span {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.6}
+.post strong, .comments a {color:var(--green);font-weight:650;font-size:12px}
+.comments h3 {margin:0;font-size:15px}
+.comments p {white-space:pre-wrap;color:var(--ink);margin:8px 0 12px}
+.comment {border-top:1px solid var(--line);padding:16px 0;margin-top:12px}
+.comment time {display:block;margin-top:4px}
+.feed time, .history time, .comment small {color:var(--muted);font-size:11px}
+.comments textarea {width:100%;font:inherit;font-weight:400;resize:vertical}
+@media(max-width:820px) {
+  .feed {grid-template-columns:minmax(0,1fr)}
+  .posts {max-height:260px;border-right:0;border-bottom:1px solid var(--line)}
+  .header label, .header select {width:100%;max-width:100%}
+  .comments {padding:14px}
+}

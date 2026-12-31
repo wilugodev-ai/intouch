@@ -4,7 +4,7 @@ Smarter Connections. Stronger Relationships.
 
 Open [Touchlumo](https://touchlumo.com). The Hostinger domain connects directly to Google Cloud Run with HTTPS. See [domain configuration](docs/domain-google-cloud.md), [remaining launch checks](docs/touchlumo-launch.md), and the [rebrand audit](docs/rebrand-touchlumo.md).
 
-A CRM for independent businesses to manage their customers, deals and follow-ups, with a deployed WhatsApp Business integration. Facebook Messenger and Instagram integration are planned.
+A CRM for independent businesses to manage their customers, deals and follow-ups. It supports WhatsApp Business, Instagram messaging and [Facebook Messenger and Page content](docs/facebook.md). Meta approved Messenger and read access to Facebook Page posts and public comments.
 
 Built with the same stack as IterateView: TypeScript, Next.js/React, NestJS/Node.js, Supabase PostgreSQL/Auth, and pnpm workspaces. IterateView files and credentials are not reused.
 
@@ -23,7 +23,7 @@ pnpm dev
 
 The app opens at sign-in and uses Supabase for real accounts and persistent CRM data. No sample records are loaded and no CRM records are stored in browser localStorage. Without Supabase configuration, sign-in remains unavailable instead of falling back to a demo.
 
-The current development project is [intouch-dev](https://supabase.com/dashboard/project/qsecrqhxqfesdvintdmy), in US East. All seven migrations are applied and local environment files are configured on this workstation. The WhatsApp release is deployed; server readiness, the real Meta SDK and the active webhook are verified. Real customer-account onboarding and message delivery inside Touchlumo remain to be tested. Create an account, confirm your email, sign in, and create your business workspace.
+Create an account, confirm your email, sign in and create your business workspace. A working Supabase project is required for authentication and data storage.
 
 ## Enable real accounts and CRM storage
 
@@ -38,7 +38,7 @@ Real accounts start with empty workspaces. All CRM requests use a verified Supab
 
 Multiple independent users can create their own workspaces. Password reset and password update screens are available through Supabase Auth. Email delivery requires a working Supabase email configuration. Owners can invite teammates, change their role, and remove access. Account deletion UI is still pending.
 
-Password fields include Show/Hide controls. The browser signs users out after 30 minutes without interaction; activity is shared across tabs, and refreshing or reopening the app does not reset the timer. Returning after sleep also checks the deadline. The login page and account menu offer Light, Dark, and System appearance options, saved in this browser and kept after sign-out.
+Password fields include Show/Hide controls. The browser signs users out after 30 minutes without interaction; activity is shared across tabs, and refreshing or reopening the app does not reset the timer. Returning after sleep also checks the deadline. Your account > Appearance offers AblestPay's preview cards and palettes: Ablest navy, Light, Charcoal, and Use device setting. The login screen offers the same choices. Preferences apply immediately, synchronize across tabs, and stay saved in this browser after sign-out. Previous Light/System choices carry over, and the previous Dark choice maps to Ablest navy.
 
 ## CRM workflows
 
@@ -84,7 +84,9 @@ The built-in Supabase email provider only delivers to organization team addresse
 
 The WhatsApp implementation includes owner-only Embedded Signup, encrypted server credentials, verified webhooks, customer-linked conversations and text replies within the 24-hour customer-service window. Members can reply; viewers can read. Each workspace connects its own authorized business number. Customer pages also have a WhatsApp tab. Messaging is disabled until the migration, server secrets and Meta setup are complete. The code is deployed. Server readiness, owner signup, viewer restrictions and the real Meta SDK pass hosted checks; the messages webhook is registered and active in Meta. Live authorization and message delivery inside Touchlumo still need verification with an actual business number. Access for external businesses remains subject to Meta requirements. CRM records work independently of messaging.
 
-See [WhatsApp setup and limitations](docs/meta-integrations.md) for activation steps, Meta review requirements and operational procedures. Facebook Messenger and Instagram remain unimplemented.
+See [WhatsApp setup and limitations](docs/meta-integrations.md) and [Facebook setup](docs/facebook.md). A workspace owner connects a Facebook Page in Channels. Owners and members can reply to customer-initiated messages in Inbox → Messenger and on customer pages. Viewers have read-only access.
+
+For [Facebook posts and public comments](docs/facebook.md), an owner selects **Enable posts and comments** for the connected Page in Channels. All workspace members can load posts, read comments and use **View on Facebook** to open the original thread. Publish posts and public replies directly on Facebook. Messenger replies and Instagram publishing use separate authorizations. Run the network-mocked channel tests against a production web build with `pnpm exec playwright test -c tests/social.config.ts`.
 
 ## Google Cloud deployment
 

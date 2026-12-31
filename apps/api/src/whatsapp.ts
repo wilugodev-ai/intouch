@@ -1,4 +1,5 @@
-import {BadRequestException,Body,Controller,Delete,Get,Header,Headers,HttpCode,HttpException,Param,Post,Query,Req,ServiceUnavailableException} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Delete,Get,Header,Headers,HttpCode,HttpException,Optional,Param,Post,Query,Req,ServiceUnavailableException} from '@nestjs/common';
+import {FacebookStore} from './facebook-store';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {WhatsAppStore} from './whatsapp-store';
 import {WhatsAppProvider,MetaFailure} from './whatsapp-provider';
@@ -45,13 +46,13 @@ export class WhatsAppController {
   @Get('conversations') @Header('Cache-Control','private, no-store')
   async conversations(@Param('workspace') workspace:string,@Query('contact') contact:string|undefined,@Query('page') value:unknown,@Headers('authorization') auth?:string){
     const {client}=await this.store.access(workspace,auth),n=page(value);if(contact!==undefined){id(contact);await requireContact(client,this.db,workspace,contact);}
-    let query=client.from('conversations').select('*',{count:'exact'}).eq('workspace_id',workspace).not('external_participant','is',null);if(contact)query=query.eq('contact_id',contact);
+    let query=client.from('conversations').select('*,channel_connections!inner(channel)',{count:'exact'}).eq('workspace_id',workspace).eq('channel_connections.channel','WhatsApp').not('external_participant','is',null);if(contact)query=query.eq('contact_id',contact);
     const {data,error,count}=await query.order('last_inbound_at',{ascending:false}).order('id').range(n*25,n*25+24);this.db.check(error);
     const contacts=await linkedContacts(client,this.db,workspace,(data||[]).map(row=>row.contact_id));return {rows:(data||[]).map(row=>({...row,contact:contacts[row.contact_id]||null,canReply:Boolean(row.last_inbound_at&&Date.parse(row.last_inbound_at)>Date.now()-86400000)})),total:count||0,page:n,pageSize:25};
   }
   @Get('conversations/:thread/messages') @Header('Cache-Control','private, no-store')
   async messages(@Param('workspace') workspace:string,@Param('thread') thread:string,@Query('page') value:unknown,@Headers('authorization') auth?:string){
-    const {client}=await this.store.access(workspace,auth),n=page(value);const conversation=await client.from('conversations').select('*').eq('workspace_id',workspace).eq('id',id(thread)).maybeSingle();this.db.check(conversation.error);if(!conversation.data)throw new HttpException('Conversation not found',404);
+    const {client}=await this.store.access(workspace,auth),n=page(value);const conversation=await client.from('conversations').select('*,channel_connections!inner(channel)').eq('workspace_id',workspace).eq('channel_connections.channel','WhatsApp').eq('id',id(thread)).maybeSingle();this.db.check(conversation.error);if(!conversation.data)throw new HttpException('Conversation not found',404);
     const {data,error,count}=await client.from('messages').select('*',{count:'exact'}).eq('workspace_id',workspace).eq('conversation_id',thread).order('created_at',{ascending:false}).order('id').range(n*50,n*50+49);this.db.check(error);return {rows:(data||[]).reverse(),total:count||0,page:n,pageSize:50,canReply:Boolean(conversation.data.last_inbound_at&&Date.parse(conversation.data.last_inbound_at)>Date.now()-86400000)};
   }
   @Post('conversations/:thread/messages')
@@ -71,7 +72,7 @@ export class WhatsAppController {
 type RawRequest={rawBody?:Buffer};
 @Controller('v1/meta/whatsapp')
 export class WhatsAppWebhookController {
-  constructor(private readonly store:WhatsAppStore){}
+  constructor(private readonly store:WhatsAppStore,@Optional() private readonly facebook?:FacebookStore){}
   @Get() @Header('Content-Type','text/plain; charset=utf-8') @Header('Cache-Control','no-store')
   verify(@Query('hub.mode') mode:unknown,@Query('hub.verify_token') token:unknown,@Query('hub.challenge') challenge:unknown){
     const expected=process.env.META_WEBHOOK_VERIFY_TOKEN||'';if(!expected)throw new ServiceUnavailableException('WhatsApp is not configured');
@@ -85,11 +86,21 @@ export class WhatsAppWebhookController {
     if(events.length)await this.store.server('inbound',{events});return {received:true};
   }
   @Post('deauthorize') @HttpCode(200)
-  async deauthorize(@Body() body:{signed_request?:unknown}){let user;try{user=signedMetaRequest(body?.signed_request,process.env.META_APP_SECRET||'').user_id;}catch{throw new HttpException('Invalid Meta request',401);}await this.store.server('revoke',{user_id:user});return {received:true};}
+  async deauthorize(@Body() body:{signed_request?:unknown}){
+    let user;try{user=signedMetaRequest(body?.signed_request,process.env.META_APP_SECRET||'').user_id;}catch{throw new HttpException('Invalid Meta request',401);}
+    await Promise.all([this.store.server('revoke', {user_id: user}), this.facebook?.revoke(user)]);
+    return {received:true};
+  }
   @Post('delete') @HttpCode(200)
   async deletion(@Body() body:{signed_request?:unknown}){
     let user;try{user=signedMetaRequest(body?.signed_request,process.env.META_APP_SECRET||'').user_id;}catch{throw new HttpException('Invalid Meta request',401);}
-    const origin=process.env.META_PUBLIC_API_ORIGIN||'';if(!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw new ServiceUnavailableException('Deletion status is not available yet.');const result=await this.store.server('delete_request',{user_id:user});return {url:`${origin}/v1/meta/whatsapp/deletions/${result.id}`,confirmation_code:result.id};
+    const origin=process.env.META_PUBLIC_API_ORIGIN||'';
+    if(!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw new ServiceUnavailableException('Deletion status is not available yet.');
+    const [result] = await Promise.all([
+      this.store.server('delete_request', {user_id: user}),
+      this.facebook?.revoke(user),
+    ]);
+    return {url:`${origin}/v1/meta/whatsapp/deletions/${result.id}`,confirmation_code:result.id};
   }
   @Get('deletions/:request') @Header('Cache-Control','no-store')
   async deletionStatus(@Param('request') request:string){const result=await this.store.server('deletion_status',{id:id(request)});if(!result)throw new HttpException('Request not found',404);return {confirmation_code:result.id,status:result.status==='completed'?'completed':'pending',message:result.status==='completed'?'Your request has been processed.':'Your request has been received and WhatsApp access has been disconnected. Data removal is pending review.'};}

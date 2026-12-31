@@ -1,3 +1,15 @@
+import {FacebookController, FacebookWebhookController} from './facebook';
+import {FacebookContentController} from './facebook-content';
+import {FacebookStore} from './facebook-store';
+import {FacebookProvider} from './facebook-provider';
+import {InstagramController,InstagramWebhookController,InstagramUnifiedWebhookController} from './instagram';
+import {InstagramStore} from './instagram-store';
+import {InstagramProvider} from './instagram-provider';
+import {InstagramUnifiedProvider} from './instagram-unified-provider';
+import {InstagramUnifiedAuthController,InstagramUnifiedAuthProvider,InstagramUnifiedPrivacyController} from './instagram-unified-auth';
+import {InstagramContentController} from './instagram-content';
+import {InstagramPhotoStore} from './instagram-photo-store';
+import {InstagramPhotoAccess,InstagramPhotoController,InstagramPhotoMediaController,InstagramPhotoUploadLimit} from './instagram-photo';
 import {WhatsAppController,WhatsAppWebhookController} from './whatsapp';
 import {WhatsAppStore} from './whatsapp-store';
 import {WhatsAppProvider} from './whatsapp-provider';
@@ -88,7 +100,19 @@ class CrmController {
     if (!data?.length) throw new HttpException('Record not found', 404); return { deleted: true };
   }
 }
-@Module({ controllers: [CrmController, WorkflowsController, BusinessController, RegistrationController, RecordsController, AttachmentsController, WhatsAppController, WhatsAppWebhookController], providers: [Database, AttachmentStore, AttachmentAccess, AttachmentUploadLimit, WhatsAppStore, WhatsAppProvider] })
+@Module({
+  controllers: [
+    CrmController, WorkflowsController, BusinessController, RegistrationController, RecordsController, AttachmentsController,
+    WhatsAppController, WhatsAppWebhookController, FacebookController, FacebookWebhookController, FacebookContentController,
+    InstagramController, InstagramWebhookController, InstagramUnifiedWebhookController, InstagramUnifiedAuthController,
+    InstagramUnifiedPrivacyController, InstagramContentController, InstagramPhotoController, InstagramPhotoMediaController,
+  ],
+  providers: [
+    Database, AttachmentStore, AttachmentAccess, AttachmentUploadLimit, WhatsAppStore, WhatsAppProvider,
+    FacebookStore, FacebookProvider, InstagramStore, InstagramProvider, InstagramUnifiedProvider,
+    InstagramUnifiedAuthProvider, InstagramPhotoStore, InstagramPhotoAccess, InstagramPhotoUploadLimit,
+  ],
+})
 class AppModule {}
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule,{rawBody:true});

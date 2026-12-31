@@ -1,12 +1,13 @@
+import {useI18n} from './language';
 import { useEffect, useId, useRef, useState } from 'react';
 import { initials } from '../lib/data';
 import Icon from './symbol';
-import { ThemeSelect } from './theme';
 
-export default function AccountMenu({email,workspaceName,role,onNewWorkspace,onChangePassword,onSignOut}:{
+export default function AccountMenu({email,workspaceName,role,onAppearance,onNewWorkspace,onChangePassword,onSignOut}:{
   email:string; workspaceName:string; role?:string;
-  onNewWorkspace:()=>void; onChangePassword:()=>void; onSignOut:()=>Promise<void>;
+  onAppearance:()=>void; onNewWorkspace:()=>void; onChangePassword:()=>void; onSignOut:()=>Promise<void>;
 }) {
+  const {t}=useI18n();
   const [open,setOpen]=useState(false);
   const ref=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -33,14 +34,14 @@ export default function AccountMenu({email,workspaceName,role,onNewWorkspace,onC
   return <div className="account-menu" ref={ref} onBlur={event=>{
     if(!event.currentTarget.contains(event.relatedTarget))setOpen(false);
   }}>
-    <button ref={trigger} type="button" className="avatar small account-trigger" aria-label="Your account"
+    <button ref={trigger} type="button" className="avatar small account-trigger" aria-label={t("Your account")}
       aria-expanded={open} aria-controls={panelId} onClick={()=>setOpen(!open)}>{initials(email)}</button>
-    {open&&<section className="account-panel" id={panelId} aria-label="Account menu">
-      <div className="account-summary"><strong>{email}</strong><small>{workspaceName}{role?` · ${role}`:''}</small></div>
-      <ThemeSelect/>
-      <button type="button" onClick={()=>select(onChangePassword)}>Change password</button>
-      <button type="button" onClick={()=>select(onNewWorkspace)}><Icon name="plus" size={16}/>New workspace</button>
-      <button type="button" onClick={()=>select(()=>void onSignOut())}><Icon name="logout" size={16}/>Sign out</button>
+    {open&&<section className="account-panel" id={panelId} aria-label={t("Account menu")}>
+      <div className="account-summary"><strong>{email}</strong><small>{workspaceName}{role?` · ${t(role)}`:''}</small></div>
+      <button type="button" onClick={()=>select(onAppearance)}><Icon name="grid" size={16}/>{t("Appearance")}</button>
+      <button type="button" onClick={()=>select(onChangePassword)}>{t("Change password")}</button>
+      <button type="button" onClick={()=>select(onNewWorkspace)}><Icon name="plus" size={16}/>{t("New workspace")}</button>
+      <button type="button" onClick={()=>select(()=>void onSignOut())}><Icon name="logout" size={16}/>{t("Sign out")}</button>
     </section>}
   </div>;
 }
