@@ -10,7 +10,7 @@ const pages = [{id: '100000001', name: 'East Studio'}, {id: '100000002', name: '
 const connection = {id: '44444444-4444-4444-8444-444444444444', channel: 'Facebook', display_name: 'West Studio', status: 'connected'};
 
 // Keep Facebook, Supabase and the API local to this test. Use the actual return route.
-async function signIn(page: Page, {role = 'owner', enabled = true, connected = false, canReply = true,
+async function mockMessenger(page: Page, {role = 'owner', enabled = true, connected = false, canReply = true,
   sender = {name: 'Avery', inbound: '2026-12-18T12:00:00Z'}} = {}) {
   const writes: {path: string; body: Record<string, unknown>}[] = [];
   await page.context().route('**/*', async route => {
@@ -70,6 +70,11 @@ async function signIn(page: Page, {role = 'owner', enabled = true, connected = f
     }
     throw new Error('Unexpected request: ' + path);
   });
+  return writes;
+}
+
+async function signIn(page: Page, options?: Parameters<typeof mockMessenger>[1]) {
+  const writes = await mockMessenger(page, options);
   await page.goto('/');
   await page.getByLabel('Email', {exact: true}).fill(user.email);
   await page.getByLabel('Password', {exact: true}).fill('fixture-password');
@@ -80,6 +85,125 @@ async function signIn(page: Page, {role = 'owner', enabled = true, connected = f
 
 const participant = '12000000000001234';
 const placeholder = 'Facebook user ' + participant;
+
+test('a new owner creates a first workspace, connects a read-only Page and replies privately in Messenger', async ({page}) => {
+  const writes = await mockMessenger(page, {sender: {name: 'Avery', inbound: new Date().toISOString()}});
+  const business = {id: workspace, name: 'New studio'};
+  const content = base + '/connections/' + connection.id;
+  const contentState = 'c'.repeat(64);
+  const post = {id: pages[1].id + '_300001', message: 'Studio opening', reference: 'post-ref',
+    createdTime: new Date().toISOString(), permalink: 'https://www.facebook.com/' + pages[1].id + '/posts/300001'};
+  const messages = base + '/conversations/' + thread + '/messages';
+  let created = false;
+  let reading = false;
+
+  // Override only this owner's first-run responses. All other traffic uses the intercepted fixture above.
+  await page.route('**/v1/**', async route => {
+    const request = route.request();
+    const {pathname: path, searchParams} = new URL(request.url());
+    const posting = request.method() === 'POST';
+    if (path === '/v1/workspaces') {
+      if (!posting) return route.fulfill({json: created ? [business] : []});
+      writes.push({path, body: request.postDataJSON()});
+      created = true;
+      return route.fulfill({json: {id: workspace}});
+    }
+    if (path === base + '/configuration') {
+      const selected = writes.some(item => item.path === base + '/select' && item.body.pageId === pages[1].id);
+      return route.fulfill({json: {enabled: true, schemaReady: true, contentEnabled: true, role: 'owner',
+        connections: selected ? [{...connection, contentConnected: reading, canPublishPosts: false, canReplyToComments: false}] : []}});
+    }
+    if (posting && path === content + '/content/signup') {
+      writes.push({path, body: request.postDataJSON()});
+      return route.fulfill({json: {state: contentState, url: 'https://www.facebook.com/v27.0/dialog/oauth?state=' + contentState}});
+    }
+    if (posting && path === content + '/content/connect') {
+      writes.push({path, body: request.postDataJSON()});
+      reading = true;
+      return route.fulfill({json: {contentConnected: true}});
+    }
+    if (reading && request.method() === 'GET' && path === content + '/posts') {
+      return route.fulfill({json: {rows: [post], after: null}});
+    }
+    if (reading && request.method() === 'GET' && path === content + '/posts/' + post.id + '/comments') {
+      expect(searchParams.get('reference')).toBe(post.reference);
+      return route.fulfill({json: {rows: [{id: '300001_400001', author: 'Casey', message: 'When do you open?',
+        createdTime: post.createdTime, reference: 'comment-ref'}], after: null}});
+    }
+    if (posting && path === messages) {
+      writes.push({path, body: request.postDataJSON()});
+      return route.fulfill({json: {delivery_status: 'accepted'}});
+    }
+    return route.fallback();
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', {name: 'New here? Create an account'}).click();
+  const credentials = async () => {
+    await page.getByLabel('Email', {exact: true}).fill(user.email);
+    await page.getByLabel('Password', {exact: true}).fill('fixture-password');
+  };
+  await credentials();
+  const signup = page.waitForRequest(request => new URL(request.url()).pathname === '/auth/v1/signup');
+  await page.getByRole('button', {name: 'Create account', exact: true}).click();
+  expect((await signup).postDataJSON().email).toBe(user.email);
+  await expect(page.getByText('Check your email to confirm your account, then sign in.')).toBeVisible();
+  // The intercepted password login represents an account after email confirmation.
+  await credentials();
+  await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await page.getByRole('button', {name: 'Create workspace', exact: true}).click();
+  await page.getByLabel('Business name').fill(business.name);
+  await page.getByRole('dialog').getByRole('button', {name: 'Create workspace'}).click();
+  await expect(page.getByLabel('Current workspace')).toHaveValue(workspace);
+  await page.getByRole('button', {name: 'Channels', exact: true}).click();
+
+  async function authorize(name: string, code: string) {
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('button', {name, exact: true}).click();
+    const popup = await opened;
+    await popup.waitForURL('https://www.facebook.com/**');
+    const callback = new URL('/facebook/callback', page.url());
+    callback.searchParams.set('state', new URL(popup.url()).searchParams.get('state')!);
+    callback.searchParams.set('code', code);
+    await popup.goto(callback.href, {waitUntil: 'commit'});
+  }
+  await authorize('Connect Facebook Page', 'messenger-code');
+  await page.getByLabel('Page for this workspace').selectOption(pages[1].id);
+  await page.getByRole('button', {name: 'Connect selected Page'}).click();
+  await authorize('Enable posts and comments', 'read-code');
+  await expect(page.getByText('Facebook posts and comments enabled.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Current workspace')).toHaveValue(workspace);
+  await page.getByRole('button', {name: 'Channels', exact: true}).click();
+  const feed = page.getByRole('region', {name: 'Facebook posts and comments'});
+  await expect(feed.getByRole('option')).toHaveText([pages[1].name]);
+  await feed.getByRole('button', {name: 'Load Facebook posts'}).click();
+  await feed.getByRole('button', {name: /Studio opening/}).click();
+  await expect(feed.getByRole('article')).toContainText('When do you open?');
+  await expect(feed.getByRole('link', {name: /View on Facebook/})).toHaveAttribute('href', post.permalink);
+  await expect(feed.getByRole('button', {name: 'Reply publicly'})).toHaveCount(0);
+  await expect(page.getByRole('region', {name: 'Create a photo post'})).toHaveCount(0);
+
+  await page.getByRole('button', {name: /^Inbox/}).click();
+  await page.getByRole('button', {name: 'Messenger', exact: true}).click();
+  const inbox = page.getByRole('region', {name: 'Messenger inbox'});
+  await inbox.getByRole('button', {name: /Avery/}).click();
+  await expect(inbox).toContainText('Can I book a lesson?');
+  await expect(inbox).toContainText(pages[1].name);
+  const reply = 'Yes, we have a spot tomorrow.';
+  await inbox.getByLabel('Messenger reply').fill(reply);
+  await inbox.getByRole('button', {name: 'Send reply'}).click();
+  await expect(inbox.getByText('Messenger accepted the reply.')).toBeVisible();
+  expect(writes).toEqual([
+    {path: '/v1/workspaces', body: {name: business.name}},
+    {path: base + '/signup', body: null},
+    {path: base + '/connect', body: {state, code: 'messenger-code'}},
+    {path: base + '/select', body: {selectionId: 'selection', pageId: pages[1].id}},
+    {path: content + '/content/signup', body: null},
+    {path: content + '/content/connect', body: {state: contentState, code: 'read-code'}},
+    {path: messages, body: {body: reply, requestId: expect.any(String)}},
+  ]);
+});
 
 async function openMessenger(page: Page) {
   await page.getByRole('button', {name: /^Inbox/}).click();
