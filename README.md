@@ -99,8 +99,8 @@ See [Google Cloud Run deployment](docs/deployment-google-cloud.md) and
 [domain configuration](docs/domain-google-cloud.md). HTTPS, the login page, icons,
 API CORS and anonymous-access rejection were verified. A temporary confirmed
 account also passed hosted sign-in and pagination checks; its fixtures were
-removed. Signup and recovery email delivery still require SMTP setup, which
-the user deferred. Cloud usage is not guaranteed to remain free.
+removed. See the [customer onboarding checks](docs/touchlumo-launch.md)
+for email delivery and Facebook verification. Cloud usage may incur charges.
 
 ## Production monitoring
 
@@ -123,7 +123,7 @@ Build before running browser tests and stop stale local servers. Playwright star
 
 For live tests, set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in the ignored root `.env.test.local`. This service-role key is only for test fixtures; never deploy it. Ordinary CRM access uses the publishable key and authenticated user sessions. WhatsApp server operations require a separate production secret key as described in the setup guide. Never commit environment files. Without the test configuration, the live test is explicitly skipped.
 
-Core contacts, tasks, and deals use server searches and pagination; the overview loads a bounded snapshot with full totals. Production rate limits, monitoring, delivery jobs, and billing remain later work. Local servers bind to the local machine; the optional Cloud Run deployment binds to the container network.
+Core contacts, tasks, and deals use server searches and pagination. The overview loads a bounded snapshot with full totals. Production rate limits, delivery jobs, and billing remain later work. Local servers bind to the local machine. The optional Cloud Run deployment binds to the container network.
 
 ## Customer file attachments
 
