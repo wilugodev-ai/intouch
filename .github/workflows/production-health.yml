@@ -1,0 +1,68 @@
+name: Touchlumo production health
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: github.repository == 'wilugodev-ai/intouch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check the website, API, signup settings and database
+        env:
+          PUBLISHABLE_KEY: ${{ secrets.TOUCHLUMO_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as delay} from 'node:timers/promises';
+
+          const site = 'https://touchlumo.com';
+          const api = 'https://touchlumo-api-swsowi5cua-uc.a.run.app';
+          const db = 'https://qsecrqhxqfesdvintdmy.supabase.co';
+          const key = process.env.PUBLISHABLE_KEY?.trim();
+          if (!key?.startsWith('sb_publishable_')) throw Error('Missing Supabase publishable key');
+
+          async function check(label, url, validate) {
+            const headers = new URL(url).origin === db ? {apikey: key} : {Origin: site};
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              let reason = 'network error or timeout';
+              try {
+                const r = await fetch(url, {headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(25000)});
+                reason = r.status === 200 ? 'unexpected response' : 'HTTP ' + r.status;
+                if (r.status === 200 && await validate(r)) {
+                  console.log(label + ' passed');
+                  return;
+                }
+              } catch {
+                // No response bodies, headers or exception details in public logs.
+              }
+              if (attempt === 3) {
+                console.error('::error::' + label + ' failed after three attempts (' + reason + ')');
+                process.exitCode = 1;
+              } else {
+                console.warn(label + ' retrying (' + reason + ')');
+                await delay(5000 * attempt);
+              }
+            }
+          }
+
+          await Promise.all([
+            check('Website', site, async r => (await r.text()).includes('<title>Touchlumo')),
+            check('API', api + '/v1/health', async r => {
+              const body = await r.json();
+              return r.headers.get('access-control-allow-origin') === site &&
+                body.status === 'ok' && body.service === 'intouch-api' && body.databaseConfigured === true;
+            }),
+            check('Signup', db + '/auth/v1/settings', async r => {
+              const body = await r.json();
+              return body.external?.email === true && body.disable_signup === false && body.mailer_autoconfirm === false;
+            }),
+            // A nonexistent form exercises Postgres without reading a customer's form or creating a submission.
+            check('Database', db + '/rest/v1/rpc/public_registration_form?form_token=00000000-0000-0000-0000-000000000000',
+              async r => (await r.json()) === null),
+          ]);
+          NODE

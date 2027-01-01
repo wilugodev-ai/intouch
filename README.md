@@ -102,6 +102,14 @@ account also passed hosted sign-in and pagination checks; its fixtures were
 removed. Signup and recovery email delivery still require SMTP setup, which
 the user deferred. Cloud usage is not guaranteed to remain free.
 
+## Production monitoring
+
+[Touchlumo production health](https://github.com/wilugodev-ai/intouch/actions/workflows/production-health.yml) runs on `main` every six hours at 00:17, 06:17, 12:17 and 18:17 UTC. Use **Run workflow** after a deployment or recovery. It checks the website, API and browser origin, email signup settings, and a read-only database lookup for a nonexistent registration form. It never signs in or sends email.
+
+Set the Actions secret `TOUCHLUMO_SUPABASE_PUBLISHABLE_KEY` to the web app's Supabase publishable key. The check rejects other key types. After three unsuccessful attempts for a service, the run fails and identifies that service. Delivery of [GitHub Actions notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs) depends on account settings.
+
+If database or signup checks fail, check the Supabase project's status and restore it if paused. If the website or API fails, inspect the corresponding Cloud Run service. Rerun the workflow to confirm recovery. [Supabase Free projects can pause](https://supabase.com/docs/guides/platform/free-project-pausing) and [GitHub disables public schedules after 60 days of repository inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+
 ## Verification
 
 ```powershell
